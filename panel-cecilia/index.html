@@ -2681,14 +2681,15 @@ function parseGiftCards(wb){
 
 function consCat(tipo){
   var c=canon(tipo);
+  if(c.indexOf('cuota')>=0)return c.indexOf('propina')>=0?'cuotaprop':'cuota';
   if(c.indexOf('producto')>=0)return 'productos';
   if(c.indexOf('servicio')>=0)return 'servicios';
   if(c.indexOf('efectivo')>=0)return 'efectivo';
   if(c.indexOf('consumo')>=0)return 'consumo';
   return 'sin';
 }
-var CONS_LABEL={productos:'Compra de productos',servicios:'Servicio en el salón',efectivo:'Efectivo',consumo:'Consumo interno',sin:'Anticipo (sin clasificar)'};
-var CONS_COLOR={productos:'var(--azu)',servicios:'var(--rosa)',efectivo:'var(--nar)',consumo:'var(--gris)',sin:'var(--gris-s)'};
+var CONS_LABEL={productos:'Compra de productos',servicios:'Servicio en el salón',efectivo:'Efectivo',consumo:'Consumo interno',sin:'Anticipo (sin clasificar)',cuota:'Cuota de anticipo (liquidación)',cuotaprop:'Cuota de anticipo (propinas)'};
+var CONS_COLOR={productos:'var(--azu)',servicios:'var(--rosa)',efectivo:'var(--nar)',consumo:'var(--gris)',sin:'var(--gris-s)',cuota:'var(--gris)',cuotaprop:'var(--nar)'};
 
 function consLeerHoja(wb,sheetName){
   var out=[];
@@ -2815,11 +2816,11 @@ function consPoblarProfs(mes){
 function consResumen(mes){
   /* por profesional: propinas del mes, descuentos por tipo, neta y saldo pendiente (misma regla que el Centro de Mando) */
   var by={};
-  function get(p){return by[p]||(by[p]={prof:p,props:0,productos:0,servicios:0,efectivo:0,consumo:0,sin:0,total:0,items:[]});}
+  function get(p){return by[p]||(by[p]={prof:p,props:0,productos:0,servicios:0,efectivo:0,consumo:0,sin:0,cuota:0,cuotaprop:0,total:0,items:[]});}
   ALL_ROWS.forEach(function(r){if(r.prop>0&&consMesKey(r.fecha)===mes)get(r.prof).props+=r.prop;});
   CONSUMO.forEach(function(c){
     if(consMesKey(c.fecha)!==mes)return;
-    var o=get(c.prof);o[c.cat]+=c.monto;o.total+=c.monto;o.items.push(c);
+    var o=get(c.prof);o[c.cat]+=c.monto;if(c.cat!=='cuota')o.total+=c.monto;o.items.push(c);
   });
   var arr=Object.keys(by).map(function(k){var o=by[k];o.neta=Math.max(0,o.props-o.total);o.pend=Math.max(0,o.total-o.props);return o;});
   arr.sort(function(a,b){return b.total-a.total||(a.prof<b.prof?-1:1);});
@@ -2841,7 +2842,7 @@ function renderConsumo(){
   var pf=document.getElementById('consProf').value;
   var all=consResumen(mes);
   var arr=pf?all.filter(function(o){return o.prof===pf;}):all;
-  var T={props:0,productos:0,servicios:0,efectivo:0,consumo:0,sin:0,total:0,neta:0,pend:0};
+  var T={props:0,productos:0,servicios:0,efectivo:0,consumo:0,sin:0,cuota:0,cuotaprop:0,total:0,neta:0,pend:0};
   arr.forEach(function(o){Object.keys(T).forEach(function(k){T[k]+=o[k];});});
   var h='';
   if(CONS_HUERFANOS.length){
@@ -2857,12 +2858,12 @@ function renderConsumo(){
     +card(clp(T.props),'Propinas del mes','var(--vrd)')
     +card(clp(T.neta),'Propina neta','var(--vrd)')
     +(T.pend>0?card(clp(T.pend),'Saldo pendiente','var(--roj)'):'')+'</div>';
-  h+='<div style="font-size:11.5px;color:var(--gris);margin-bottom:12px">Todo lo registrado en la hoja <b>CONSUMO INTERNO EQUIPO</b> se descuenta de las propinas del mes de cada profesional. Si lo consumido supera la propina, queda un saldo pendiente para el mes siguiente.</div>';
+  h+='<div style="font-size:11.5px;color:var(--gris);margin-bottom:12px">Todo lo registrado en la hoja <b>CONSUMO INTERNO EQUIPO</b> se descuenta de las propinas del mes de cada profesional, salvo las <b>cuotas de anticipo</b> de liquidación, que se descuentan del pago semanal. Si lo consumido supera la propina, queda un saldo pendiente para el mes siguiente.</div>';
   /* resumen por profesional */
   h+='<div class="panel" style="margin-bottom:14px"><div class="panel-h"><h3>👩 Resumen por profesional</h3><span class="badge badge-rosa">'+consMesLabel(mes)+'</span></div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:right;color:var(--gris);font-size:10.5px;text-transform:uppercase;letter-spacing:.5px"><th style="padding:8px 14px;text-align:left">Profesional</th><th style="padding:8px">Propinas</th><th style="padding:8px">Productos</th><th style="padding:8px">Servicios</th><th style="padding:8px">Efectivo</th><th style="padding:8px">Otros</th><th style="padding:8px">Total desc.</th><th style="padding:8px">Propina neta</th><th style="padding:8px 14px">Pendiente</th></tr></thead><tbody>';
   if(!arr.length)h+='<tr><td colspan="9" style="padding:18px;text-align:center;color:var(--gris-s)">Sin propinas ni consumo registrados en este mes.</td></tr>';
   arr.forEach(function(o){
-    h+='<tr style="border-top:1px solid var(--lin);text-align:right"><td style="padding:9px 14px;text-align:left;font-weight:700">'+comEsc(o.prof)+'</td><td style="padding:8px;color:var(--vrd)">'+clp(o.props)+'</td><td style="padding:8px">'+(o.productos?clp(o.productos):'-')+'</td><td style="padding:8px">'+(o.servicios?clp(o.servicios):'-')+'</td><td style="padding:8px">'+(o.efectivo?clp(o.efectivo):'-')+'</td><td style="padding:8px">'+((o.sin+o.consumo)?clp(o.sin+o.consumo):'-')+'</td><td style="padding:8px;font-weight:800">'+(o.total?clp(o.total):'-')+'</td><td style="padding:8px;font-weight:800;color:var(--vrd)">'+clp(o.neta)+'</td><td style="padding:8px 14px;color:var(--roj);font-weight:'+(o.pend?'800':'400')+'">'+(o.pend?clp(o.pend):'-')+'</td></tr>';
+    h+='<tr style="border-top:1px solid var(--lin);text-align:right"><td style="padding:9px 14px;text-align:left;font-weight:700">'+comEsc(o.prof)+'</td><td style="padding:8px;color:var(--vrd)">'+clp(o.props)+'</td><td style="padding:8px">'+(o.productos?clp(o.productos):'-')+'</td><td style="padding:8px">'+(o.servicios?clp(o.servicios):'-')+'</td><td style="padding:8px">'+(o.efectivo?clp(o.efectivo):'-')+'</td><td style="padding:8px">'+((o.sin+o.consumo+o.cuotaprop)?clp(o.sin+o.consumo+o.cuotaprop):'-')+'</td><td style="padding:8px;font-weight:800">'+(o.total?clp(o.total):'-')+'</td><td style="padding:8px;font-weight:800;color:var(--vrd)">'+clp(o.neta)+'</td><td style="padding:8px 14px;color:var(--roj);font-weight:'+(o.pend?'800':'400')+'">'+(o.pend?clp(o.pend):'-')+'</td></tr>';
   });
   h+='</tbody></table></div></div>';
   /* detalle */
