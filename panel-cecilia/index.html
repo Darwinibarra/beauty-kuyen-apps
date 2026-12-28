@@ -123,7 +123,7 @@ body{font-family:'Montserrat',system-ui,sans-serif;background:var(--crema);
 .cli-estado{font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:5px;margin-top:3px;display:inline-block}
 .est-activa{background:var(--vrd-s);color:var(--vrd)}
 .est-riesgo{background:var(--nar-s);color:#8F4A0E}
-.est-dormida{background:var(--roj-s);color:var(--roj)}
+.est-perdida{background:var(--roj-s);color:var(--roj)}
 .est-nueva{background:var(--azu-s);color:var(--azu)}
 
 /* FICHA DERECHA */
@@ -378,7 +378,7 @@ select{font-family:inherit}
           <option value="Nueva">Nueva</option>
           <option value="Activa">Activa</option>
           <option value="En riesgo">En riesgo</option>
-          <option value="Dormida">Dormida</option>
+          <option value="Perdida">Perdida</option>
         </select>
       </div>
     </div>
@@ -791,7 +791,7 @@ function getUpsell(serv){
 }
 function estadoCls(e){
   if(!e)return '';
-  var m={'Activa':'est-activa','En riesgo':'est-riesgo','Dormida':'est-dormida','Nueva':'est-nueva'};
+  var m={'Activa':'est-activa','En riesgo':'est-riesgo','Perdida':'est-perdida','Nueva':'est-nueva'};
   return m[e]||'';
 }
 function txt(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}
@@ -852,7 +852,7 @@ function renderEstac(){
    El mismo nombre escrito con distintas mayusculas, tildes o espacios es la misma persona.
    El estado se calcula con los dias desde la ultima visita hasta HOY (mismos plazos que el Excel). */
 function diasEntre(a,b){return Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/86400000);}
-function estadoPorDias(d){return d<=45?'Activa':d<=90?'En riesgo':'Dormida';}
+function estadoPorDias(d){return d<=45?'Activa':d<=90?'En riesgo':'Perdida';}
 function armarClientas(){
   var grupos={};
   ALL_ROWS.forEach(function(r){var k=canonSearch(r.cli);(grupos[k]=grupos[k]||[]).push(r);});
@@ -1292,12 +1292,12 @@ function renderResumen(ultimoDia,diaData){
   renderResumenCore(rows,fechaLabel,false,'Hola Darwin, te paso el cierre del '+fechaLabel+':');
 }
 
-/* clientas distintas del periodo: nueva = primera visita; recurrente = volvio en menos de 45 dias; recuperada = volvio despues de 46 a 90 dias; dormida = volvio despues de mas de 90 */
+/* clientas distintas del periodo: nueva = primera visita; recurrente = volvio en menos de 45 dias; recuperada = volvio despues de 46 a 90 dias; perdida = volvio despues de mas de 90 (el Excel puede traerla como "Dormida") */
 function mixClientas(rows){
-  var seen={},o={tot:0,nuevas:0,recurrentes:0,recuperadas:0,dormidas:0};
+  var seen={},o={tot:0,nuevas:0,recurrentes:0,recuperadas:0,perdidas:0};
   rows.slice().sort(function(a,b){return a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0;}).forEach(function(r){
     var k=canonSearch(r.cli);if(!k||seen[k])return;seen[k]=1;o.tot++;
-    if(r.nueva)o.nuevas++;else if(r.estado==='Dormida')o.dormidas++;else if(r.estado==='En riesgo')o.recuperadas++;else o.recurrentes++;
+    if(r.nueva)o.nuevas++;else if(r.estado==='Perdida'||r.estado==='Dormida')o.perdidas++;else if(r.estado==='En riesgo')o.recuperadas++;else o.recurrentes++;
   });
   return o;
 }
@@ -1305,13 +1305,13 @@ function mixLinea(m){
   var pl=function(n,u,p){return n+' '+(n===1?u:p);};
   var parts=[pl(m.recurrentes,'recurrente','recurrentes'),pl(m.nuevas,'nueva','nuevas')];
   if(m.recuperadas)parts.push(pl(m.recuperadas,'recuperada','recuperadas'));
-  if(m.dormidas)parts.push(pl(m.dormidas,'dormida','dormidas'));
+  if(m.perdidas)parts.push(pl(m.perdidas,'perdida que volvió','perdidas que volvieron'));
   var ult=parts.pop();
   var txt='Atendimos '+pl(m.tot,'clienta','clientas')+': '+parts.join(', ')+' y '+ult+'.';
-  if(m.recuperadas||m.dormidas)txt+=' En total, '+(m.recurrentes+m.recuperadas+m.dormidas)+' ya venían al salón y '+m.nuevas+(m.nuevas===1?' era nueva.':' eran nuevas.');
-  if(m.recuperadas&&m.dormidas)txt+=' Las recuperadas son las que volvieron después de 46 a 90 días y las dormidas las que volvieron después de más de 90.';
+  if(m.recuperadas||m.perdidas)txt+=' En total, '+(m.recurrentes+m.recuperadas+m.perdidas)+' ya venían al salón y '+m.nuevas+(m.nuevas===1?' era nueva.':' eran nuevas.');
+  if(m.recuperadas&&m.perdidas)txt+=' Las recuperadas son las que volvieron después de 46 a 90 días y las perdidas que volvieron llevaban más de 90 sin venir.';
   else if(m.recuperadas)txt+=' Las recuperadas son las que volvieron después de 46 a 90 días.';
-  else if(m.dormidas)txt+=' Las dormidas son las que volvieron después de más de 90 días.';
+  else if(m.perdidas)txt+=' Las perdidas que volvieron llevaban más de 90 días sin venir.';
   return txt;
 }
 function renderResumenCore(rows,fechaLabel,esSemana,saludoMsg){
@@ -1355,7 +1355,7 @@ function renderResumenCore(rows,fechaLabel,esSemana,saludoMsg){
     frow('Recurrentes','<b>'+mixC.recurrentes+'</b>')+
     frow('Nuevas','<b>'+mixC.nuevas+'</b>')+
     (mixC.recuperadas?frow('Recuperadas <span style="font-size:10px;color:var(--gris-s)">volvieron tras 46 a 90 días</span>','<b>'+mixC.recuperadas+'</b>'):'')+
-    (mixC.dormidas?frow('Dormidas <span style="font-size:10px;color:var(--gris-s)">volvieron tras más de 90 días</span>','<b>'+mixC.dormidas+'</b>'):'')+
+    (mixC.perdidas?frow('Perdidas que volvieron <span style="font-size:10px;color:var(--gris-s)">tras más de 90 días</span>','<b>'+mixC.perdidas+'</b>'):'')+
     frow('Propinas','<b>'+clp(totalProp)+'</b>')+
     premHtml;
 
